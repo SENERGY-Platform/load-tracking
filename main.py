@@ -16,7 +16,7 @@
 
 __all__ = ("Operator", )
 
-from operator_lib.util import OperatorBase, Selector
+from operator_lib.util import OperatorBase, Selector, Correction, logger
 import os
 import pickle
 from algo import load_device, utils
@@ -105,6 +105,31 @@ class Operator(OperatorBase):
                     activate_device = utils.check_if_solar_power_sufficient(self.mean_features, solar_forecast)
                     print(f"Activate Device: {activate_device}")
                     return {'activate_device': activate_device}
+
+    def correct(self, data: typing.Optional[typing.Dict[str, typing.Any]], selector: str, device_id, timestamp: datetime.datetime, correction: Correction):
+        # Category E: the power and energy lists are the held history of the load in progress. A correction of device_data
+        # replaces or deletes the points at T in them; a point that is no longer in the lists (older than the load in progress)
+        # is ignored. The load detection is not run again and nothing is sent. The forecast buffer is not touched.
+        if selector != "device_data":
+            logger.info(f"ignoring correction of {selector} at {timestamp.isoformat()} (source {correction.source})")
+            return None
+        time = pd.Timestamp(timestamp)
+        time = time.tz_localize("Zulu") if time.tzinfo is None else time
+        time = time.tz_convert("Europe/Berlin").tz_localize(None)
+        if not any(t == time for t, _ in self.power_list):
+            logger.info(f"ignoring correction at {time}, it is not in the history held (source {correction.source})")
+            return None
+        if correction.deletion or data is None:
+            self.power_list = [entry for entry in self.power_list if entry[0] != time]
+            self.energy_list = [entry for entry in self.energy_list if entry[0] != time]
+            logger.info(f"deleted the points at {time} (source {correction.source})")
+        else:
+            power = float(data["power"])
+            energy = float(data["energy"])
+            self.power_list = [[t, power] if t == time else [t, v] for t, v in self.power_list]
+            self.energy_list = [[t, energy] if t == time else [t, v] for t, v in self.energy_list]
+            logger.info(f"replaced the points at {time} (source {correction.source})")
+        return None
 
 from operator_lib.operator_lib import OperatorLib
 if __name__ == "__main__":

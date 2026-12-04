@@ -1,6 +1,5 @@
-git+https://github.com/SENERGY-Platform/analytics-operator-lib-python@v1.6.0
+git+https://github.com/SENERGY-Platform/analytics-operator-lib-python@v1.17.0
 
-pandas<2
 numpy==1.26.4
 astral
 pytz
